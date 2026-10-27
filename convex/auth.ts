@@ -4,6 +4,7 @@ import Discord from "@auth/core/providers/discord";
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
   providers: [
     Discord({
+      issuer: "https://discord.com",
       clientId: process.env.AUTH_DISCORD_ID,
       clientSecret: process.env.AUTH_DISCORD_SECRET,
       // Request scopes for guild member information (used by syncMyDiscordRoles action)

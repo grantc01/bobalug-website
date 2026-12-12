@@ -56,8 +56,31 @@ export async function isMember(ctx: DbCtx, userId: Id<"users">): Promise<boolean
   
   if (memberRoleId && roleIds.includes(memberRoleId)) return true;
   if (charterMemberRoleId && roleIds.includes(charterMemberRoleId)) return true;
-  
+
   return false;
+}
+
+// Social media handles on applications are only visible to the web admin
+// (owner). For everyone else (e.g. application judges) the fields are blanked
+// on the server so they never reach the browser.
+export function withSocialFields<
+  T extends {
+    instagramUsername?: string;
+    flickrUsername?: string;
+    youtubeChannel?: string;
+    youtubeExperience?: string;
+    otherSocialMedia?: string;
+  },
+>(application: T, canViewSocial: boolean): T {
+  if (canViewSocial) return application;
+  return {
+    ...application,
+    instagramUsername: undefined,
+    flickrUsername: undefined,
+    youtubeChannel: undefined,
+    youtubeExperience: undefined,
+    otherSocialMedia: undefined,
+  };
 }
 
 // Debug query to help diagnose permission issues

@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { auth } from "./auth";
-import { isWebAdmin, isApplicationJudge } from "./permissions";
+import { isWebAdmin, isApplicationJudge, withSocialFields } from "./permissions";
 
 // ==================== APPLICATIONS ====================
 
@@ -49,7 +49,7 @@ export const getApplications = query({
       applications.map(async (app) => {
         const user = await ctx.db.get(app.userId);
         return {
-          ...app,
+          ...withSocialFields(app, webAdmin),
           userName: user?.name ?? "Unknown",
           userEmail: user?.email ?? "Unknown",
           userImage: user?.image,
@@ -83,7 +83,7 @@ export const getApplication = query({
 
     const user = await ctx.db.get(application.userId);
     return {
-      ...application,
+      ...withSocialFields(application, webAdmin),
       userName: user?.name ?? "Unknown",
       userEmail: user?.email ?? "Unknown",
       userImage: user?.image,

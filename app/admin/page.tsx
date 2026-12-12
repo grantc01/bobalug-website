@@ -472,6 +472,48 @@ function ApplicationsSection({
 
             <Separator />
 
+            {/* Social Media (the backend only fills these in for the owner) */}
+            {[
+              selectedApplication.instagramUsername,
+              selectedApplication.flickrUsername,
+              selectedApplication.youtubeChannel,
+              selectedApplication.youtubeExperience,
+              selectedApplication.otherSocialMedia,
+            ].some((value) => value?.trim()) && (
+              <>
+                <div>
+                  <h4 className="font-medium mb-2">Social Media</h4>
+                  <div className="grid gap-2 text-sm">
+                    <SocialRow
+                      label="Instagram"
+                      value={selectedApplication.instagramUsername}
+                      href={instagramUrl(selectedApplication.instagramUsername)}
+                    />
+                    <SocialRow
+                      label="Flickr"
+                      value={selectedApplication.flickrUsername}
+                      href={flickrUrl(selectedApplication.flickrUsername)}
+                    />
+                    <SocialRow
+                      label="YouTube"
+                      value={selectedApplication.youtubeChannel}
+                      href={youtubeUrl(selectedApplication.youtubeChannel)}
+                    />
+                    <SocialRow
+                      label="YouTube Experience"
+                      value={selectedApplication.youtubeExperience}
+                    />
+                    <SocialRow
+                      label="Other"
+                      value={selectedApplication.otherSocialMedia}
+                      href={httpUrl(selectedApplication.otherSocialMedia)}
+                    />
+                  </div>
+                </div>
+                <Separator />
+              </>
+            )}
+
             {/* MOC Images */}
             {selectedApplication.mocImageIds && selectedApplication.mocImageIds.length > 0 && (
               <>
@@ -617,6 +659,75 @@ function ApplicationsSection({
         />
       )}
     </div>
+  );
+}
+
+// ----- Social media helpers -----
+// Handles are typed in by applicants, so links are only built from values that
+// look like a real handle or an http(s) URL. Anything else is shown as plain text.
+
+function httpUrl(raw?: string): string | undefined {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function instagramUrl(raw?: string): string | undefined {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  const handle = value
+    .replace(/^https?:\/\/(www\.)?instagram\.com\//i, "")
+    .replace(/^@/, "")
+    .split(/[/?#]/)[0];
+  return /^[A-Za-z0-9._]{1,30}$/.test(handle)
+    ? `https://www.instagram.com/${handle}/`
+    : undefined;
+}
+
+function flickrUrl(raw?: string): string | undefined {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  const asUrl = httpUrl(value);
+  if (asUrl) return asUrl;
+  const handle = value.replace(/^@/, "");
+  return /^[\w.@-]+$/.test(handle)
+    ? `https://www.flickr.com/photos/${encodeURIComponent(handle)}/`
+    : undefined;
+}
+
+function youtubeUrl(raw?: string): string | undefined {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  const asUrl = httpUrl(value);
+  if (asUrl) return asUrl;
+  return /^@[\w.-]+$/.test(value) ? `https://www.youtube.com/${value}` : undefined;
+}
+
+function SocialRow({ label, value, href }: { label: string; value?: string; href?: string }) {
+  const text = value?.trim();
+  if (!text) return null;
+  return (
+    <p>
+      <span className="text-muted-foreground">{label}:</span>{" "}
+      {href ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary hover:underline inline-flex items-center gap-1"
+        >
+          {text}
+          <ExternalLink className="h-3 w-3" />
+        </a>
+      ) : (
+        <span className="whitespace-pre-wrap">{text}</span>
+      )}
+    </p>
   );
 }
 

@@ -1,6 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { auth } from "./auth";
+import { isWebAdmin, isApplicationJudge, withSocialFields } from "./permissions";
 
 // 3 months in milliseconds
 const THREE_MONTHS_MS = 90 * 24 * 60 * 60 * 1000;
@@ -379,17 +380,20 @@ export const getAllApplications = query({
     const userId = await auth.getUserId(ctx);
     if (!userId) return [];
 
-    // In production, you'd check if the user is an admin here
+    // Only the web admin or an application judge may list applications.
+    const webAdmin = await isWebAdmin(ctx, userId);
+    const judge = await isApplicationJudge(ctx, userId);
+    if (!webAdmin && !judge) return [];
 
-    if (args.status) {
-      return await ctx.db
-        .query("applications")
-        .withIndex("by_status", (q) => q.eq("status", args.status!))
-        .order("desc")
-        .collect();
-    }
+    const applications = args.status
+      ? await ctx.db
+          .query("applications")
+          .withIndex("by_status", (q) => q.eq("status", args.status!))
+          .order("desc")
+          .collect()
+      : await ctx.db.query("applications").order("desc").collect();
 
-    return await ctx.db.query("applications").order("desc").collect();
+    return applications.map((app) => withSocialFields(app, webAdmin));
   },
 });
 

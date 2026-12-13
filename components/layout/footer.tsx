@@ -23,6 +23,15 @@ export function Footer() {
             <Link href="/members" className="hover:text-foreground">
               Members
             </Link>
+            <Link href="/archive" className="hover:text-foreground">
+              Archive
+            </Link>
+            <Link href="/faq" className="hover:text-foreground">
+              FAQ
+            </Link>
+            <Link href="/join" className="hover:text-foreground">
+              How to Join
+            </Link>
             <Link href="/contact" className="hover:text-foreground">
               Contact
             </Link>

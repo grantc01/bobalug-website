@@ -36,6 +36,9 @@ import { cn } from "@/lib/utils";
 const baseNavLinks = [
   { href: "/about", label: "About" },
   { href: "/members", label: "Members" },
+  { href: "/archive", label: "Archive" },
+  { href: "/faq", label: "FAQ" },
+  { href: "/join", label: "How to Join" },
 ];
 
 const socialLinks = [

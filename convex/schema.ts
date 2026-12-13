@@ -198,6 +198,22 @@ const schema = defineSchema({
   })
     .index("by_user", ["userId"])
     .index("by_status", ["status"]),
+
+  // Extra web admins added from the admin panel. The primary admin comes from
+  // the DISCORD_WEB_ADMIN_ID environment variable and is never stored here.
+  admins: defineTable({
+    discordId: v.string(),
+    userId: v.id("users"),
+    addedByDiscordId: v.string(),
+    addedAt: v.number(),
+  }).index("by_discordId", ["discordId"]),
+
+  // Last known list of admin Discord IDs. Compared against the current list to
+  // detect changes (including ones made outside the website) and send emails.
+  adminSnapshot: defineTable({
+    discordIds: v.array(v.string()),
+    updatedAt: v.number(),
+  }),
 });
 
 export default schema;

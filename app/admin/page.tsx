@@ -30,9 +30,11 @@ import {
   ArrowLeft,
   Calendar,
   ShieldX,
+  ShieldCheck,
 } from "lucide-react";
+import { ConvexError } from "convex/values";
 
-type AdminSection = "dashboard" | "applications" | "messages" | "users";
+type AdminSection = "dashboard" | "applications" | "messages" | "users" | "admins";
 
 export default function AdminPage() {
   const searchParams = useSearchParams();
@@ -216,6 +218,14 @@ export default function AdminPage() {
                     onClick={() => setActiveSection("users")}
                   />
                 )}
+                {permissions.isWebAdmin && (
+                  <NavButton
+                    icon={ShieldCheck}
+                    label="Admins"
+                    active={activeSection === "admins"}
+                    onClick={() => setActiveSection("admins")}
+                  />
+                )}
               </nav>
 
               {/* Main Content */}
@@ -229,6 +239,7 @@ export default function AdminPage() {
                 )}
                 {activeSection === "messages" && permissions.canViewMessages && <MessagesSection />}
                 {activeSection === "users" && permissions.canViewUsers && <UsersSection />}
+                {activeSection === "admins" && permissions.isWebAdmin && <AdminsSection />}
               </div>
             </div>
           </div>
@@ -741,6 +752,168 @@ function ResponseField({ label, value }: { label: string; value: string }) {
 }
 
 // ==================== MESSAGES SECTION ====================
+// ==================== ADMINS SECTION ====================
+
+// Server errors thrown with ConvexError carry a message that is safe to show.
+function errorMessage(error: unknown): string {
+  if (error instanceof ConvexError && typeof error.data === "string") return error.data;
+  return "Something went wrong. Please try again.";
+}
+
+function AdminsSection() {
+  const adminList = useQuery(api.adminManagement.listAdmins);
+  const candidates = useQuery(api.adminManagement.listAdminCandidates);
+  const addAdmin = useMutation(api.adminManagement.addAdmin);
+  const removeAdmin = useMutation(api.adminManagement.removeAdmin);
+
+  const [selectedUserId, setSelectedUserId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+
+  if (adminList === undefined || candidates === undefined) {
+    return <div className="text-muted-foreground">Loading...</div>;
+  }
+  if (adminList === null) {
+    return <p className="text-muted-foreground">Only admins can manage admins.</p>;
+  }
+
+  const handleAdd = async () => {
+    if (!selectedUserId) return;
+    setBusy(true);
+    try {
+      await addAdmin({ userId: selectedUserId as Id<"users"> });
+      toast.success("Admin added. Everyone affected is being emailed.");
+      setSelectedUserId("");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemove = async (discordId: string) => {
+    setBusy(true);
+    try {
+      await removeAdmin({ discordId });
+      toast.success("Admin removed. Everyone affected is being emailed.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(false);
+      setConfirmRemoveId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Admins</CardTitle>
+          <CardDescription>
+            Up to {adminList.maxAdmins} people can be admins. Admins can see everything in this
+            panel, including applicants&apos; social media, and are emailed whenever the admin list
+            changes or a new application comes in.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {adminList.admins.map((admin) => (
+            <div
+              key={admin.discordId}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 p-3"
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{admin.name ?? "Has not signed in yet"}</span>
+                  {admin.isPrimary && <Badge variant="secondary">Primary</Badge>}
+                  {admin.isYou && <Badge variant="outline">You</Badge>}
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {admin.email ?? (
+                    <span className="text-amber-600">
+                      No email on file, so they won&apos;t get notification emails
+                    </span>
+                  )}
+                </p>
+              </div>
+
+              {!admin.isPrimary && !admin.isYou && (
+                <div className="flex items-center gap-2">
+                  {confirmRemoveId === admin.discordId ? (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        disabled={busy}
+                        onClick={() => handleRemove(admin.discordId)}
+                      >
+                        Confirm remove
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => setConfirmRemoveId(null)}
+                      >
+                        Cancel
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => setConfirmRemoveId(admin.discordId)}
+                    >
+                      Remove
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Add an admin</CardTitle>
+          <CardDescription>
+            Pick someone who has signed in to this website with Discord.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {adminList.canAddMore ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <select
+                value={selectedUserId}
+                onChange={(event) => setSelectedUserId(event.target.value)}
+                disabled={busy}
+                className="h-9 min-w-64 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="">Choose a person...</option>
+                {candidates?.map((candidate) => (
+                  <option key={candidate.userId} value={candidate.userId}>
+                    {candidate.name}
+                    {candidate.email ? ` (${candidate.email})` : " (no email on file)"}
+                  </option>
+                ))}
+              </select>
+              <Button onClick={handleAdd} disabled={busy || !selectedUserId}>
+                Add admin
+              </Button>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              The limit of {adminList.maxAdmins} admins has been reached. Remove an added admin
+              to make room for someone else.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 function MessagesSection() {
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
   const [page, setPage] = useState(1);

@@ -7,13 +7,21 @@ import { QueryCtx, MutationCtx } from "./_generated/server";
 const DISCORD_MEMBER_ROLE_ID = process.env.DISCORD_MEMBER_ROLE_ID;
 const DISCORD_CHARTER_MEMBER_ROLE_ID = process.env.DISCORD_CHARTER_MEMBER_ROLE_ID;
 const DISCORD_APPLICATION_JUDGE_ROLE_ID = process.env.DISCORD_APPLICATION_JUDGE_ROLE_ID;
-const DISCORD_WEB_ADMIN_ID = process.env.DISCORD_WEB_ADMIN_ID;
+
+// Maximum number of web admins in total (the primary admin plus extra admins)
+export const MAX_WEB_ADMINS = 2;
+
+// The primary admin's Discord user ID. Read at call time so that changes made
+// in the Convex dashboard are always picked up.
+export function getPrimaryAdminId(): string | undefined {
+  return process.env.DISCORD_WEB_ADMIN_ID || undefined;
+}
 
 // Context type that works with both queries and mutations
 type DbCtx = QueryCtx | MutationCtx;
 
 // Helper to get user's Discord ID from their account
-async function getDiscordUserId(ctx: DbCtx, userId: Id<"users">): Promise<string | null> {
+export async function getDiscordUserId(ctx: DbCtx, userId: Id<"users">): Promise<string | null> {
   const accounts = await ctx.db
     .query("authAccounts")
     .filter((q) => q.eq(q.field("userId"), userId))
@@ -33,11 +41,29 @@ async function getUserDiscordRoleIds(ctx: DbCtx, userId: Id<"users">): Promise<s
   return profile?.discordRoles?.map((r) => r.id) ?? [];
 }
 
-// Check if user is the web admin
+// Discord IDs of every web admin: the primary admin (environment variable)
+// followed by any extra admins added from the admin panel. No duplicates.
+export async function listAdminDiscordIds(ctx: DbCtx): Promise<string[]> {
+  const ids: string[] = [];
+  const primary = getPrimaryAdminId();
+  if (primary) ids.push(primary);
+  const rows = await ctx.db.query("admins").collect();
+  for (const row of rows) {
+    if (!ids.includes(row.discordId)) ids.push(row.discordId);
+  }
+  return ids;
+}
+
+// Check if user is a web admin (the primary admin or an added admin)
 export async function isWebAdmin(ctx: DbCtx, userId: Id<"users">): Promise<boolean> {
-  if (!DISCORD_WEB_ADMIN_ID) return false;
   const discordId = await getDiscordUserId(ctx, userId);
-  return discordId === DISCORD_WEB_ADMIN_ID;
+  if (!discordId) return false;
+  if (discordId === getPrimaryAdminId()) return true;
+  const row = await ctx.db
+    .query("admins")
+    .withIndex("by_discordId", (q) => q.eq("discordId", discordId))
+    .first();
+  return row !== null;
 }
 
 // Check if user has the application judge role
@@ -100,8 +126,9 @@ export const debugMyPermissions = query({
       discordUserId: discordId,
       discordRoleIds: roleIds,
       envVars: {
-        DISCORD_WEB_ADMIN_ID_SET: !!DISCORD_WEB_ADMIN_ID,
-        DISCORD_WEB_ADMIN_ID_MATCHES: discordId === DISCORD_WEB_ADMIN_ID,
+        DISCORD_WEB_ADMIN_ID_SET: !!getPrimaryAdminId(),
+        DISCORD_WEB_ADMIN_ID_MATCHES: discordId === getPrimaryAdminId(),
+        IS_WEB_ADMIN: await isWebAdmin(ctx, userId),
         DISCORD_APPLICATION_JUDGE_ROLE_ID_SET: !!DISCORD_APPLICATION_JUDGE_ROLE_ID,
         DISCORD_MEMBER_ROLE_ID_SET: !!DISCORD_MEMBER_ROLE_ID,
         DISCORD_CHARTER_MEMBER_ROLE_ID_SET: !!DISCORD_CHARTER_MEMBER_ROLE_ID,

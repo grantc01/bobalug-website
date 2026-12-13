@@ -1,6 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { auth } from "./auth";
+import { internal } from "./_generated/api";
 import { isWebAdmin, isApplicationJudge, withSocialFields } from "./permissions";
 
 // 3 months in milliseconds
@@ -366,6 +367,11 @@ export const submitApplication = mutation({
     if (pending) {
       await ctx.db.delete(pending._id);
     }
+
+    // Email the admins the new application (does nothing until email is set up)
+    await ctx.scheduler.runAfter(0, internal.adminNotifications.sendNewApplicationEmail, {
+      applicationId,
+    });
 
     return applicationId;
   },
